@@ -1,0 +1,32 @@
+@import "tailwindcss";
+@import "@fontsource-variable/onest";
+
+@theme {
+  --font-sans: "Onest Variable", system-ui, sans-serif;
+  --color-ink: #12203a; --color-soft: #51607a; --color-line: #d5dcdb; --color-edge: #83918f; --color-ground: #f0f3f2; --color-paper: #ffffff;
+  --color-green: #00734b; --color-green-deep: #005a3b; --color-green-pale: #dff3ea; --color-mark: #8ff0c4;
+  --color-red: #ab231c; --color-red-pale: #fbe7e5; --color-amber: #7d5200; --color-amber-pale: #fdf0d2;
+  --radius-md: 5px; --radius-lg: 7px;
+  --shadow-sheet: 0 1px 2px rgb(18 32 58 / .1), 0 12px 32px -12px rgb(18 32 58 / .25);
+}
+@layer base {
+  html { color-scheme: light; scroll-behavior: smooth; scroll-padding-top: 5rem; }
+  body { background: var(--color-ground); color: var(--color-ink); font-size: 15px; line-height: 1.5; -webkit-font-smoothing: antialiased; }
+  h1, h2, h3 { text-wrap: balance; letter-spacing: -.02em; }
+  button, [role="button"], select, summary { cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+  :focus-visible { outline: 2.5px solid var(--color-green); outline-offset: 2px; }
+  ::selection { background: var(--color-mark); }
+  dialog { margin: auto; color: inherit; }
+  dialog::backdrop { background: rgb(18 32 58 / .45); }
+}
+@utility num { font-variant-numeric: tabular-nums; }
+@utility field { width: 100%; min-height: 40px; border: 1px solid var(--color-edge); border-radius: var(--radius-md); background: var(--color-paper); padding: 8px 11px; font-size: 15px; &::placeholder { color: #66748a; } &[aria-invalid="true"] { border-color: var(--color-red); box-shadow: 0 0 0 1px var(--color-red); } &:disabled { background: var(--color-ground); } }
+@utility wrap { width: min(100% - 32px, 1240px); margin-inline: auto; }
+@keyframes rise { from { opacity: 0; translate: 0 8px; } }
+@keyframes mark { from { background-size: 0 100%; } to { background-size: 100% 100%; } }
+@keyframes glow { 0%, 100% { box-shadow: 0 0 0 0 rgb(0 115 75 / 0); } 40% { box-shadow: 0 0 0 7px rgb(0 115 75 / .28); } }
+@keyframes pulse-soft { 50% { opacity: .5; } }
+/* The stroke of a highlighter. It is how everything that was read is shown. */
+.marker { background: linear-gradient(var(--color-mark), var(--color-mark)) no-repeat 0 60% / 100% 78%; animation: mark .7s .25s cubic-bezier(.6, 0, .2, 1) backwards; }
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation-duration: .01ms !important; animation-delay: 0s !important; transition: none !important; scroll-behavior: auto !important; } }
