@@ -1,0 +1,150 @@
+# InvoiceFlow
+
+**Check the invoice before you pay it.** InvoiceFlow reads invoices from PDFs, photos and Excel files, shows where every number stands on the paper, and stops what doesn't add up: a wrong total, the same invoice twice, or a bank account that suddenly changed.
+
+![The start page: a live invoice with a wrong total](docs/images/start.webp)
+
+No paid service and no language model. Text comes out of the file or from Tesseract on the same server, and the values are found by rules, places and arithmetic. The same invoice always gives the same answer.
+
+## What it does
+
+- **Every value has a place.** Click a field and its spot on the paper lights up. Click the paper and you are in the field.
+- **Checks that can explain themselves.** `585.90 + 105.46 is 691.36, but the total is 781.36.` Lines, sums, tax, dates, IBAN check digits, duplicates, unusual amounts.
+- **Fraud alarm.** The first approved bank account of a supplier is remembered. Another one has to be confirmed by a person.
+- **Show it once.** When a number is read from the wrong place, click the right word. The next invoices of this supplier are read from there, and those that already wait are corrected.
+- **Many formats.** PDF with text, scans and photos, `.xlsx`, and electronic invoices (UBL, CII, also inside ZUGFeRD and Factur-X). Albanian, English and German.
+- **What comes out.** CSV, Excel, JSON, a PDF report, a SEPA payment file (`pain.001`) and a REST API with keys.
+- **Work together.** Admins, reviewers and viewers, invitations, a history of who did what, statistics about how well it reads.
+
+| | |
+|---|---|
+| ![Review](public/shots/review.webp) | ![A photo](docs/images/photo.webp) |
+| ![Documents](docs/images/documents.webp) | ![Reports](docs/images/reports.webp) |
+
+![On a phone](docs/images/phone.webp)
+
+## How it works
+
+```mermaid
+flowchart LR
+  file[PDF, photo, Excel, XML] --> queue[(Queue in PostgreSQL)]
+  queue --> words{Has it text?}
+  words -- yes --> layout[Words with their places]
+  words -- no --> ocr[Tesseract] --> layout
+  layout --> learned[Places somebody showed] --> rules[Labels, tables, arithmetic]
+  rules --> checks[Checks] --> person[A person decides]
+  person -- shows a place --> learned
+  person --> out[Excel, SEPA, API]
+```
+
+1. **Words and places.** Every format becomes the same thing: a list of words with their boxes (`Paper`). XML and Excel give their values directly.
+2. **Candidates.** For the total there are often five numbers that could be it. Each one gets points for its label, its place and whether it fits the arithmetic (`net + tax = total`). The points become the certainty that you see.
+3. **Lessons.** A click is saved as "beside these words", not as a coordinate, so it works when the table above gets longer.
+4. **Checks.** Money is calculated with whole numbers and never with floating point.
+
+The folder [`engine/`](engine) does all of this without a database, a server or a file. That is why the invoice on the start page can run the same code in the browser.
+
+| Folder | What is in it |
+|---|---|
+| `engine/` | Reading and checking. Pure functions |
+| `server/` | Files, OCR, database, accounts, queue, exports, API |
+| `components/`, `app/` | The pages |
+| `samples/` | Draws made-up invoices for the demo and the tests |
+| `e2e/` | Tests in a real browser |
+
+**Built with** TypeScript, Next.js 16, React 19, Tailwind CSS 4, PostgreSQL 16, pdf.js, Tesseract, Vitest and Playwright.
+
+## The database
+
+```mermaid
+erDiagram
+  workspaces ||--o{ users : has
+  workspaces ||--o{ suppliers : knows
+  workspaces ||--o{ documents : owns
+  users ||--o{ sessions : opens
+  users ||--o{ api_keys : makes
+  suppliers ||--o{ lessons : "is read with"
+  suppliers ||--o{ documents : sends
+  files ||--o{ documents : "is the paper of"
+  documents ||--o{ lines : contains
+  documents ||--o{ checks : "gets"
+  documents ||--o{ events : remembers
+```
+
+The queue is the `documents` table itself (`FOR UPDATE SKIP LOCKED`), so nothing is lost when the server restarts. The schema is in [`server/migrations`](server/migrations) and is applied at the start.
+
+## Run it
+
+With Docker:
+
+```bash
+docker compose up --build
+```
+
+Without Docker you need Node 22 and PostgreSQL:
+
+```bash
+cp .env.example .env
+npm install
+npm run dev
+```
+
+Then open <http://localhost:5070> and click **Open the demo**. The demo is filled with made-up companies, belongs to you alone and is deleted after a day.
+
+| Variable | |
+|---|---|
+| `DATABASE_URL` | Needed. PostgreSQL |
+| `SITE_URL` | The address of the site, for links in e-mails |
+| `SMTP_URL`, `MAIL_FROM` | Optional. Without them an admin passes on the links by hand |
+
+## Tests
+
+```bash
+npm run check && npm run lint
+npm test          # needs TEST_DATABASE_URL or a local database "invoiceflow_test"
+npm run build && npm start
+npm run e2e       # while the app is running
+```
+
+How well it reads, measured by these tests on **made-up** invoices:
+
+| | Right |
+|---|---|
+| 120 PDFs, six layouts, three languages: 10 values each and all lines | all |
+| 8 simulated photos, a little crooked and blurred: 64 values | 59 (92%) |
+
+Real invoices are more different than that. The page **Reports** shows the real number for your own invoices: how many values nobody had to correct.
+
+## The API
+
+Make a key in the settings, then:
+
+```bash
+curl -H "Authorization: Bearer if_..." -F file=@invoice.pdf http://localhost:5070/api/documents
+curl -H "Authorization: Bearer if_..." "http://localhost:5070/api/documents?status=VALIDATED"
+curl -H "Authorization: Bearer if_..." "http://localhost:5070/api/export?format=json"
+```
+
+All routes stand in one table in [`server/api.ts`](server/api.ts), each with the role that is needed.
+
+## Security
+
+- Passwords with scrypt. Of sessions, links and API keys only a hash is stored.
+- Every query is limited to the workspace of the person, and the server checks the role on every route.
+- The type of an upload is decided by its bytes, not by its name. Size and pages are limited, and files are never sent back as a web page.
+- Limits for logins, demos and uploads, a strict Content Security Policy, and requests from other websites are refused.
+- Cells in exports that begin like a formula are made harmless.
+
+## Put it online
+
+`render.yaml` describes a free web service on [Render](https://render.com). Create it as a Blueprint and set `DATABASE_URL`, for example from [Neon](https://neon.tech). It is only deployed after the tests are green.
+
+## What it can't do
+
+- Handwriting, folded or very dark photos, and tables without headings are read badly.
+- Photos are recognized with the English model. It is faster and was better with numbers, but some special letters get lost.
+- The payment file follows the SEPA standard but was not tried with a real bank.
+- Files are stored in the database. That is simple and enough for a small office, not for millions of pages.
+- On a free server the first visit after a break takes up to a minute, and a photo takes several seconds.
+
+MIT License. A portfolio project by [Arlind Hyseni](https://arlindhyseni.online), computer science student in Prishtina.
