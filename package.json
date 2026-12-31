@@ -6,14 +6,15 @@
     "node": ">=22"
   },
   "scripts": {
-    "dev": "next dev -p 5060",
+    "dev": "next dev -p 5070",
     "build": "next build",
-    "start": "next start -p 5060",
+    "start": "PORT=5070 node --env-file-if-exists=.env .next/standalone/server.js",
     "migrate": "node --experimental-strip-types server/migrate.ts",
     "lint": "eslint . --max-warnings 0",
     "check": "tsc --noEmit",
     "test": "vitest run",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "postbuild": "cp -r public .next/standalone/ && cp -r .next/static .next/standalone/.next/"
   },
   "dependencies": {
     "@fontsource-variable/onest": "^6.0.2",
@@ -47,5 +48,8 @@
     "tailwindcss": "^4.3.5",
     "typescript": "^6.0.3",
     "vitest": "^5.1.2"
+  },
+  "overrides": {
+    "playwright-core": "1.63.0"
   }
 }
