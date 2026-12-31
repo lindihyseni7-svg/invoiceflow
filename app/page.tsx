@@ -1,0 +1,79 @@
+import { ArrowDown, FileCode2, FileSpreadsheet, FileText, ImageIcon } from "lucide-react";
+import Image, { type StaticImageData } from "next/image";
+import Link from "next/link";
+import type { ReactNode } from "react";
+import { DemoButton } from "@/components/account";
+import { LiveInvoice } from "@/components/live-invoice";
+import { ButtonLink, Logo } from "@/components/ui";
+import { makeIban } from "@/engine/bank";
+import { check, type Known, type Values } from "@/engine/checks";
+import type { Line } from "@/engine/types";
+import { whoIs } from "@/server/auth";
+import overview from "@/public/shots/overview.webp";
+import review from "@/public/shots/review.webp";
+import teach from "@/public/shots/teach.webp";
+import phone from "@/public/shots/phone.webp";
+
+export const dynamic = "force-dynamic";
+
+const line = (quantity: string, unitPrice: string, amount: string): Line => ({ description: "", quantity, unitPrice, taxRate: "18", amount, box: null });
+/** The sentences on this page are not written by hand. The checks of the app write them. */
+function answers() {
+  const old = makeIban("DE", "370400440532013000"), next = makeIban("LT", "3250012345678901"), known: Known = { today: "2026-06-10", sure: {}, others: [], supplier: null };
+  const good: Values = { supplierName: "Example GmbH", number: "RE-118", issued: "2026-06-01", due: "2026-07-01", currency: "EUR", net: "1240.00", tax: "223.20", gross: "1463.20", iban: old }, lines = [line("8", "155.00", "1240.00")];
+  const say = (values: Values, more: Partial<Known> = {}, some = lines) => check({ ...good, ...values }, some, { ...known, ...more })[0]!.message;
+  return [
+    ["A total that is wrong", "One typing mistake, and you pay 90 euro too much.", say({ gross: "1553.20" })],
+    ["The same invoice twice", "It came by e-mail, then once more on paper.", say({}, { others: [{ id: "", name: "scan_0047.pdf", number: "RE 118", issued: "2026-06-01", gross: "1463.20", isSameFile: false }] })],
+    ["Another bank account", "Somebody read your mail and sends you the right invoice with their own account.", say({ iban: next }, { supplier: { iban: old, taxId: null, currency: "EUR", grossAmounts: [] } })],
+    ["Tax that doesn’t fit", "The sum looks right, but the tax office will not agree.", say({ tax: "235.60", gross: "1475.60" })],
+    ["A line that was multiplied wrong", "Nobody checks 14 lines by hand on a Friday.", say({}, {}, [line("8", "145.00", "1240.00")])],
+  ] as const;
+}
+const Shot = ({ src, alt, className }: { src: StaticImageData; alt: string; className?: string }) => <Image src={src} alt={alt} unoptimized placeholder="empty" className={`h-auto w-full border border-line shadow-sheet ${className ?? ""}`} />;
+const Title = ({ children, id }: { children: ReactNode; id?: string }) => <h2 id={id} className="max-w-3xl text-3xl leading-[1.12] font-bold md:text-[44px]">{children}</h2>;
+const questions: [string, string][] = [
+  ["Does it use artificial intelligence?", "No language model, and no paid service. Text is taken from the file or recognized by Tesseract on this server. Values are found by rules about labels, places and arithmetic. That is why the same invoice always gives the same answer, and every answer can say why."],
+  ["What happens when it reads something wrong?", "You see it before anything is approved: unsure values are marked, and wrong numbers rarely add up. You can type the right value or click it on the paper. After a click, InvoiceFlow remembers that place for this supplier."],
+  ["Can it pay by itself?", "No. It writes a file with the payments that you chose, and you give that file to your bank. Banks differ in small things, so try the first one with a small amount."],
+  ["Which invoices are hard for it?", "Handwriting, very dark or folded photos, and tables without any headings. Invoices in Albanian, English and German are understood; in other languages the amounts and the IBAN are often found, the rest less often."],
+  ["Who can see my invoices?", "Only the people in your workspace. Files are stored in the database of this server and are not sent to anybody else. The code is open, so you can also run it on your own server."],
+  ["Is this a finished product?", "It is a portfolio project of a student. It works and is tested, but there is no company, no support team and no guarantee behind it."],
+];
+
+export default async function Start() {
+  const me = await whoIs(), day = new Date().toISOString().slice(0, 10), cases = answers();
+  const enter = (look: "main" | "dark") => (me ? <ButtonLink href="/app" look={look} className="min-h-12 px-6 text-base">Open InvoiceFlow</ButtonLink> : <DemoButton look={look} className="min-h-12 px-6 text-base">Open the demo</DemoButton>);
+  return <>
+    <header className="sticky top-0 z-30 border-b border-line bg-paper/95"><div className="wrap flex h-16 items-center gap-7"><Link href="/" aria-label="InvoiceFlow"><Logo /></Link><nav aria-label="Sections" className="hidden gap-6 font-medium text-soft md:flex"><a href="#stops" className="hover:text-ink">What it stops</a><a href="#learns" className="hover:text-ink">How it learns</a><a href="#files" className="hover:text-ink">Files</a><a href="#questions" className="hover:text-ink">Questions</a></nav><div className="ml-auto flex items-center gap-2">{me ? <ButtonLink href="/app" look="main">Open</ButtonLink> : <><ButtonLink href="/login" look="quiet">Log in</ButtonLink><ButtonLink href="/register" look="dark" className="max-sm:hidden">Create a workspace</ButtonLink></>}</div></div></header>
+    <main>
+      <section className="border-b border-line bg-[#e4eae8]"><div className="wrap pt-12 pb-16 md:pt-18 md:pb-24">
+        <div className="mb-12 grid gap-x-16 gap-y-7 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] lg:items-end"><h1 className="text-[42px] leading-[1.02] font-bold tracking-[-.035em] md:text-7xl">Check the invoice <span className="marker">before you pay it</span></h1><div className="grid gap-5"><p className="text-lg text-[#33435f]">InvoiceFlow reads PDFs, photos and Excel files, shows where every number stands on the paper, and stops what doesn’t add up.</p><div className="flex flex-wrap items-center gap-4">{enter("main")}<span className="text-sm text-[#44536d]">No account needed</span></div></div></div>
+        <p className="mb-3 flex items-center gap-2 font-semibold"><ArrowDown size={18} aria-hidden />This one is alive. Change a number with a dashed line.</p>
+        <LiveInvoice day={day} />
+      </div></section>
+
+      <section aria-labelledby="stops" className="bg-paper py-20 md:py-28"><div className="wrap"><Title id="stops">Five ways to lose money, and what InvoiceFlow says about them</Title>
+        <ul className="mt-12 border-t border-ink">{cases.map(([title, story, answer]) => <li key={title} className="grid gap-x-12 gap-y-3 border-b border-line py-7 md:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)]"><div><h3 className="text-xl font-bold">{title}</h3><p className="mt-1 text-soft">{story}</p></div><p className="num self-center border-l-4 border-red bg-red-pale px-4 py-3 text-[#8c1a14]">{answer}</p></li>)}</ul>
+        <p className="mt-6 text-sm text-soft">The company and the numbers are made up. The sentences come from the same checks that run in the app.</p>
+      </div></section>
+
+      <section aria-labelledby="learns" className="bg-ink py-20 text-white md:py-28"><div className="wrap grid gap-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)] lg:items-center"><div><Title id="learns">Show it once, and it knows the supplier</Title><p className="mt-6 text-lg text-[#c6d0e2]">Some invoices hide their number where no rule looks. Click the right word on the paper. The next invoice of this supplier is read from the same place, and those that already wait are corrected too.</p><p className="mt-4 text-[#c6d0e2]">The place is remembered by the words around it, so it is still found when the table above gets longer.</p></div><Shot src={teach} alt="Somebody shows the invoice number on the paper of a made-up supplier" className="border-0" /></div></section>
+
+      <section className="py-20 md:py-28"><div className="wrap"><Title>The paper on one side, the numbers on the other</Title><div className="mt-12 grid items-start gap-6 lg:grid-cols-[minmax(0,3.1fr)_minmax(0,1fr)]"><Shot src={review} alt="An invoice with a wrong total: the paper on the left, the values and the problem on the right" /><Shot src={phone} alt="The same on a phone" className="max-lg:mx-auto max-lg:max-w-72" /></div>
+        <ol className="mt-12 grid gap-8 md:grid-cols-4">{[["Upload", "Drop thirty files at once, take a photo with the phone, or let a scanner send them by itself."], ["Compare", "Click a value, and its place on the paper lights up. Click the paper, and you are in the field."], ["Decide", "Approve, correct or reject. With a problem, you have to say why it is right anyway."], ["Pay", "One file for the bank, one for the accountant. Everything that was done stands in the history."]].map(([name, text], index) => <li key={name} className="border-t-2 border-ink pt-4"><h3 className="text-lg font-bold"><span className="num mr-2 text-green">{index + 1}</span>{name}</h3><p className="mt-1.5 text-soft">{text}</p></li>)}</ol></div></section>
+
+      <section id="files" className="border-y border-line bg-paper py-20 md:py-28"><div className="wrap grid gap-14 lg:grid-cols-2"><div><Title>What goes in</Title><ul className="mt-8 border-t border-ink">{([[FileText, "PDF", "With text, or a scan of paper"], [ImageIcon, "Photos", "PNG and JPG, also a little crooked"], [FileSpreadsheet, "Excel", "The first sheet of an .xlsx file"], [FileCode2, "Electronic invoices", "UBL and CII, also inside of a ZUGFeRD or Factur-X PDF"]] as const).map(([Icon, name, text]) => <li key={name} className="flex items-center gap-4 border-b border-line py-4"><Icon size={24} strokeWidth={1.6} aria-hidden /><b className="w-44 shrink-0">{name}</b><span className="text-soft">{text}</span></li>)}</ul><p className="mt-5"><a href="/api/samples" download className="font-semibold text-green underline">Download made-up invoices to try it</a></p></div>
+        <div><Title>What comes out</Title><ul className="mt-8 border-t border-ink">{[["Excel, CSV, JSON", "Invoices with all their lines"], ["PDF report", "One list with the sums of every currency"], ["Payment file", "SEPA (pain.001) for online banking"], ["REST API", "Send and fetch invoices with a key"]].map(([name, text]) => <li key={name} className="flex items-center gap-4 border-b border-line py-4"><b className="w-44 shrink-0">{name}</b><span className="text-soft">{text}</span></li>)}</ul></div></div></section>
+
+      <section className="py-20 md:py-28"><div className="wrap grid gap-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)]"><Title>Made for offices where one person does everything</Title><div className="grid gap-8 text-lg">{[["Shops with many suppliers", "Forty invoices a month, each one looks different. The categories and prices of every supplier are kept, so you see who became more expensive."], ["Companies that buy abroad", "A German Rechnung, an Albanian faturë and an English invoice end up in the same list, with 1.234,50 and 1,234.50 read as the same number."], ["Accountants", "Every client gets a workspace. The client uploads, you check, and nobody types a number twice."]].map(([name, text]) => <div key={name} className="border-l-4 border-[#33d796] pl-5"><h3 className="font-bold">{name}</h3><p className="text-soft">{text}</p></div>)}</div></div></section>
+
+      <section className="border-t border-line bg-paper py-20 md:py-28"><div className="wrap"><Title>Know every month where the money went</Title><div className="mt-12"><Shot src={overview} alt="The overview of the demo: open invoices, problems and next payments" /></div></div></section>
+
+      <section id="questions" className="py-20 md:py-28"><div className="wrap grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.7fr)]"><Title>Questions</Title><div className="border-t border-ink">{questions.map(([question, answer]) => <details key={question} className="group border-b border-line"><summary className="flex list-none items-center justify-between gap-4 py-5 text-lg font-bold [&::-webkit-details-marker]:hidden">{question}<span aria-hidden className="text-2xl font-normal text-green group-open:rotate-45">+</span></summary><p className="max-w-2xl pb-6 text-soft">{answer}</p></details>)}</div></div></section>
+
+      <section className="bg-[#33d796] py-16 md:py-22"><div className="wrap flex flex-wrap items-center justify-between gap-8"><h2 className="max-w-2xl text-3xl leading-tight font-bold md:text-5xl">There is a wrong invoice in the demo. Find it.</h2>{enter("dark")}</div></section>
+    </main>
+    <footer className="bg-ink py-10 text-[#c6d0e2]"><div className="wrap flex flex-wrap items-center justify-between gap-6"><div className="grid gap-2"><Logo light /><p className="text-sm">Built by Arlind Hyseni, a computer science student in Prishtina.</p></div><nav aria-label="More" className="flex flex-wrap gap-6"><a href="https://github.com/lindihyseni7-svg/invoiceflow" className="hover:text-white">Code on GitHub</a><a href="https://arlindhyseni.online" className="hover:text-white">Portfolio</a><Link href="/login" className="hover:text-white">Log in</Link></nav></div></footer>
+  </>;
+}
