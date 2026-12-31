@@ -1,6 +1,6 @@
 import { createTransport } from "nodemailer";
 
-export const siteUrl = (process.env.SITE_URL ?? process.env.RENDER_EXTERNAL_URL ?? "http://localhost:5060").replace(/\/$/, "");
+export const siteUrl = (process.env.SITE_URL ?? process.env.RENDER_EXTERNAL_URL ?? "http://localhost:5070").replace(/\/$/, "");
 const url = process.env.SMTP_URL;
 /** Without a mail server the parts that need one say so, instead of pretending. */
 export const canMail = Boolean(url);

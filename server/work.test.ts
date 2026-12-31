@@ -139,13 +139,13 @@ test("accounts", async () => {
 });
 
 test("the API asks for the right person and the right form", async () => {
-  const call = (method: string, path: string, body?: unknown, headers: Record<string, string> = {}) => handle(new Request(`http://localhost:5060/api/${path}`, { method, headers: { host: "localhost:5060", ...headers }, ...(body !== undefined && { body: JSON.stringify(body) }) }));
+  const call = (method: string, path: string, body?: unknown, headers: Record<string, string> = {}) => handle(new Request(`http://localhost:5070/api/${path}`, { method, headers: { host: "localhost:5070", ...headers }, ...(body !== undefined && { body: JSON.stringify(body) }) }));
   expect((await call("PATCH", "workspace", { name: "" })).status).toBe(422);
   expect((await call("PATCH", "workspace", { name: "X", iban: "", bic: "", autoApprove: false }, { origin: "https://evil.example" })).status).toBe(403);
   const { key } = (await (await call("POST", "keys", { name: "Scanner" })).json()) as { key: string }, token = jar.get("invoiceflow")!;
   jar.clear(); expect((await call("GET", "documents")).status).toBe(401); expect((await call("GET", "nothing")).status).toBe(404); expect((await call("DELETE", "health")).status).toBe(405);
   const form = new FormData(); form.set("file", new File([await draw(recent(1, 0)) as BlobPart], "scan.pdf"));
-  const sent = await handle(new Request("http://localhost:5060/api/documents", { method: "POST", body: form, headers: { authorization: `Bearer ${key}` } })); expect(sent.status).toBe(200);
+  const sent = await handle(new Request("http://localhost:5070/api/documents", { method: "POST", body: form, headers: { authorization: `Bearer ${key}` } })); expect(sent.status).toBe(200);
   jar.set("invoiceflow", token); await sql`update users set role = 'VIEWER' where id = ${me.id}`;
   expect((await call("GET", "documents")).status).toBe(200); expect((await call("POST", "payments", { ids: [], date: "x" })).status).toBe(403);
   expect((await call("GET", "export?format=csv&status=VALIDATED")).status).toBe(422);

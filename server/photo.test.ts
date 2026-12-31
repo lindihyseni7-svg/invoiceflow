@@ -2,7 +2,7 @@ import { createCanvas } from "@napi-rs/canvas";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import sharp from "sharp";
 import { expect, test } from "vitest";
-import { common, draw, invent,  truthOf } from "../samples/make";
+import { common, draw, invent, truthOf } from "../samples/make";
 import { kindOf, open, understand } from "./read";
 
 async function photoOf(bytes: Uint8Array) {

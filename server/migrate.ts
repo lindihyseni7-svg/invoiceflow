@@ -8,7 +8,7 @@ export async function migrate(url = process.env.DATABASE_URL ?? "postgres://invo
   const sql = postgres(url, { max: 1, onnotice: () => undefined }), folder = join(process.cwd(), "server/migrations");
   try {
     await sql.begin(async (tx) => {
-      await tx`select pg_advisory_xact_lock(5060)`;
+      await tx`select pg_advisory_xact_lock(5070)`;
       await tx`create table if not exists migrations (name text primary key, at timestamptz not null default now())`;
       const done = new Set((await tx<{ name: string }[]>`select name from migrations`).map(({ name }) => name));
       for (const name of readdirSync(folder).filter((file) => file.endsWith(".sql")).sort()) {
