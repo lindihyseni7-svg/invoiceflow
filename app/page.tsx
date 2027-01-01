@@ -4,6 +4,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { DemoButton } from "@/components/account";
 import { LiveInvoice } from "@/components/live-invoice";
+import { Papers } from "@/components/papers";
 import { ButtonLink, Logo } from "@/components/ui";
 import { makeIban } from "@/engine/bank";
 import { check, type Known, type Values } from "@/engine/checks";
@@ -47,8 +48,8 @@ export default async function Start() {
   return <>
     <header className="sticky top-0 z-30 border-b border-line bg-paper/95"><div className="wrap flex h-16 items-center gap-7"><Link href="/" aria-label="InvoiceFlow"><Logo /></Link><nav aria-label="Sections" className="hidden gap-6 font-medium text-soft md:flex"><a href="#stops" className="hover:text-ink">What it stops</a><a href="#learns" className="hover:text-ink">How it learns</a><a href="#files" className="hover:text-ink">Files</a><a href="#questions" className="hover:text-ink">Questions</a></nav><div className="ml-auto flex items-center gap-2">{me ? <ButtonLink href="/app" look="main">Open</ButtonLink> : <><ButtonLink href="/login" look="quiet">Log in</ButtonLink><ButtonLink href="/register" look="dark" className="max-sm:hidden">Create a workspace</ButtonLink></>}</div></div></header>
     <main>
-      <section className="border-b border-line bg-[#e4eae8]"><div className="wrap pt-12 pb-16 md:pt-18 md:pb-24">
-        <div className="mb-12 grid gap-x-16 gap-y-7 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] lg:items-end"><h1 className="text-[42px] leading-[1.02] font-bold tracking-[-.035em] md:text-7xl">Check the invoice <span className="marker">before you pay it</span></h1><div className="grid gap-5"><p className="text-lg text-[#33435f]">InvoiceFlow reads PDFs, photos and Excel files, shows where every number stands on the paper, and stops what doesn’t add up.</p><div className="flex flex-wrap items-center gap-4">{enter("main")}<span className="text-sm text-[#44536d]">No account needed</span></div></div></div>
+      <section className="relative isolate overflow-clip border-b border-line bg-[#e4eae8]"><Papers className="absolute inset-x-0 top-0 -z-10 h-[660px] [mask-image:linear-gradient(#000_86%,transparent)] max-md:h-[750px] max-md:[mask-image:linear-gradient(transparent_50%,#000_60%,#000_90%,transparent)]" /><div aria-hidden className="absolute top-0 left-0 -z-10 h-[660px] w-3/5 bg-linear-to-r from-[#e4eae8] from-65% to-transparent max-md:hidden" /><div className="wrap pt-12 pb-16 md:pb-24">
+        <div className="flex min-h-[690px] max-w-[660px] flex-col gap-6 md:min-h-[560px] md:justify-center"><h1 className="text-[42px] leading-[1.02] font-bold tracking-[-.035em] md:text-7xl">Check the invoice <span className="marker">before you pay it</span></h1><p className="max-w-lg text-lg text-[#33435f]">InvoiceFlow reads PDFs, photos and Excel files, shows where every number stands on the paper, and stops what doesn’t add up.</p><div className="flex flex-wrap items-center gap-4">{enter("main")}<span className="text-sm text-[#44536d]">No account needed</span></div></div>
         <p className="mb-3 flex items-center gap-2 font-semibold"><ArrowDown size={18} aria-hidden />This one is alive. Change a number with a dashed line.</p>
         <LiveInvoice day={day} />
       </div></section>
