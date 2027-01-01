@@ -20,7 +20,7 @@ function Sheet({ pages, onClose }: { pages: readonly (readonly [string, string, 
   const router = useRouter(), dialog = useRef<HTMLDialogElement>(null), [text, setText] = useState(""), [at, setAt] = useState(0), q = useDeferredValue(text.trim());
   const found = useQuery({ queryKey: ["palette", q], enabled: q.length > 1, placeholderData: (old) => old, queryFn: async () => { const query = new URLSearchParams({ q }), [documents, suppliers] = await Promise.all([get<Found>(`documents?${query}`), get<{ id: string; name: string; documents: number }[]>(`suppliers?${query}`)]); return { documents: documents.rows.slice(0, 7), suppliers: suppliers.slice(0, 5) }; } }).data;
   useEffect(() => { const element = dialog.current; if (element && !element.open) element.showModal(); }, []);
-  const to = (href: string) => () => { onClose(); router.push(href); }, has = (title: string) => plain(title).includes(plain(q));
+  const to = (href: string) => () => { onClose(); router.push(href); }, has = (title: string) => plain(title).includes(plain(text.trim()));
   const lines: Line[] = [
     ...(q.length > 1 && found ? [...found.documents.map((one): Line => ({ key: one.id, title: one.number ? `${one.number}, ${one.supplier ?? "no supplier"}` : one.name, note: "Document", Icon: FileText, go: to(`/app/documents/${one.id}`) })), ...found.suppliers.map((one): Line => ({ key: one.id, title: one.name, note: one.documents === 1 ? "1 document" : `${one.documents} documents`, Icon: Store, go: to(`/app/suppliers/${one.id}`) }))] : []),
     ...pages.filter(([, name]) => has(name)).map(([href, name, Icon]): Line => ({ key: href, title: name, note: "Page", Icon, go: to(href) })),
