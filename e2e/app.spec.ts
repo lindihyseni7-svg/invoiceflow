@@ -3,7 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-test.beforeEach(({ page }) => { page.on("pageerror", (error) => { throw error; }); });
+test.beforeEach(async ({ page }) => { page.on("pageerror", (error) => { throw error; }); await page.addInitScript((key) => localStorage.setItem(key, "seen"), "invoiceflow-guide"); });
 async function demo(page: Page) { await page.goto("/"); await page.getByRole("button", { name: "Open the demo" }).first().click(); await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible({ timeout: 20_000 }); }
 type Row = { id: string; supplier: string | null; kind: string; errors: number; name: string };
 const waiting = async (page: Page) => ((await (await page.request.get("/api/documents?status=NEEDS_REVIEW&sort=old&size=50")).json()) as { rows: Row[] }).rows;
@@ -58,8 +58,8 @@ test("upload, search, export and pay", async ({ page }) => {
   await demo(page); await page.goto("/app/documents");
   await page.getByLabel("Choose invoices").setInputFiles([{ name: "bad.pdf", mimeType: "application/pdf", buffer: Buffer.from("hello") }, { name: "photo-new.jpg", mimeType: "image/jpeg", buffer: readFileSync(join(import.meta.dirname, "../samples/photo.jpg")) }]);
   await expect(page.getByText("Only PDF, PNG, JPG")).toBeVisible(); await expect(page.getByText("1 invoice was uploaded")).toBeVisible();
-  await page.getByLabel("Search").fill("photo-new"); await expect(page.getByRole("link", { name: /photo-new\.jpg/ })).toContainText("problem", { timeout: 25_000 });
-  await page.getByLabel("Search").fill("nothing like this"); await expect(page.getByText("Nothing fits to this filter")).toBeVisible(); await page.getByRole("button", { name: "Show everything" }).click();
+  await page.getByRole("searchbox", { name: "Search" }).fill("photo-new"); await expect(page.getByRole("link", { name: /photo-new\.jpg/ })).toContainText("problem", { timeout: 25_000 });
+  await page.getByRole("searchbox", { name: "Search" }).fill("nothing like this"); await expect(page.getByText("Nothing fits to this filter")).toBeVisible(); await page.getByRole("button", { name: "Show everything" }).click();
   await page.getByRole("button", { name: "Next" }).click(); await expect(page.getByText(/^26–50 of/)).toBeVisible();
   const [file] = await Promise.all([page.waitForEvent("download"), page.getByLabel("Export this list").selectOption("xlsx")]); expect(file.suggestedFilename()).toMatch(/^invoices-.*\.xlsx$/);
   await page.goto("/app/reports"); const [payments] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Make the file" }).click()]); expect(payments.suggestedFilename()).toMatch(/^payments-.*\.xml$/);
@@ -87,4 +87,10 @@ for (const [name, size] of [["computer", { width: 1360, height: 860 }], ["phone"
   await open(page, ({ errors }) => errors > 0); await sound(page, "review");
   if (name === "phone") { await page.getByRole("button", { name: "Paper", exact: true }).click(); await sound(page, "paper"); }
   else for (const tab of ["Lines", "History"]) { await page.getByRole("tab", { name: tab }).click(); await sound(page, tab); }
+});
+
+test("search with the keyboard, and the guide", async ({ page }) => {
+  await demo(page); const [first] = (await waiting(page)).filter(({ supplier }) => supplier); await page.keyboard.press("Control+k"); const search = page.getByRole("combobox", { name: "Search everything" }); await search.fill(first!.supplier!);
+  await expect(page.getByRole("option", { name: first!.supplier! }).first()).toBeVisible(); const { violations } = await new AxeBuilder({ page }).analyze(); expect(violations.map(({ id, nodes }) => `${id} ${nodes[0]?.html}`)).toEqual([]); await page.keyboard.press("Enter"); await expect(page).toHaveURL(/documents\/[0-9a-f-]{36}/);
+  await page.keyboard.press("Control+k"); await search.fill("show me"); await page.keyboard.press("Enter"); const guide = page.getByRole("complementary", { name: "Guide" }); for (let step = 0; step < 4; step++) await guide.getByRole("button", { name: "Next" }).click(); await guide.getByRole("button", { name: "Done" }).click(); await expect(guide).toBeHidden();
 });

@@ -14,6 +14,8 @@ No paid service and no language model. Text comes out of the file or from Tesser
 - **Show it once.** When a number is read from the wrong place, click the right word. The next invoices of this supplier are read from there, and those that already wait are corrected.
 - **Many formats.** PDF with text, scans and photos, `.xlsx`, and electronic invoices (UBL, CII, also inside ZUGFeRD and Factur-X). Albanian, English and German.
 - **What comes out.** CSV, Excel, JSON, a PDF report, a SEPA payment file (`pain.001`) and a REST API with keys.
+- **Ctrl K** finds invoices, suppliers and pages, and a short guide shows a new person around.
+- **Works with others.** In [LoomStock](https://github.com/lindihyseni7-svg/loomstock) each order from a chat ends with a bill that InvoiceFlow reads over its API.
 - **Work together.** Admins, reviewers and viewers, invitations, a history of who did what, statistics about how well it reads.
 
 | | |
