@@ -2,6 +2,10 @@
 
 **Check the invoice before you pay it.** InvoiceFlow reads invoices from PDFs, photos and Excel files, shows where every number stands on the paper, and stops what doesn't add up: a wrong total, the same invoice twice, or a bank account that suddenly changed.
 
+<a href="https://invoiceflow-csff.onrender.com"><img src="docs/live.svg" alt="Open the live site" width="330"></a>
+
+*The free server sleeps when nobody uses it, so the first page can need up to a minute to load. After that it is fast. The demo needs no account.*
+
 ![The start page: a live invoice with a wrong total](docs/images/start.webp)
 
 No paid service and no language model. Text comes out of the file or from Tesseract on the same server, and the values are found by rules, places and arithmetic. The same invoice always gives the same answer.
