@@ -12,6 +12,7 @@ import { exportInvoices, paymentFile } from "./export";
 import { addressOf, limit } from "./limit";
 import { activity, fileOf, getDocument, getSupplier, listDocuments, listSuppliers, overview, quality } from "./lists";
 import { log } from "./log";
+import { chooseOrder, createOrder, getOrder, listOrders, receive, removeOrder, sameName, setOrder } from "./orders";
 import { canMail, siteUrl } from "./mail";
 import { showPhoto } from "./photo";
 import { sampleFiles } from "./samples";
@@ -84,6 +85,17 @@ on("GET", "documents/:id/picture", "VIEWER", none, async ({ me, id }) => {
   if (!file.preview) await sql`update files set preview = ${Buffer.from(picture)} where hash = ${file.hash}`;
   return send(picture, "image/webp", null, { "cache-control": "private, max-age=86400" });
 });
+
+on("POST", "documents/:id/order", "REVIEWER", form({ version: z.int(), order: z.union([id, z.literal("AUTO")]).nullable() }), async ({ me, id, input }) => { await chooseOrder(me, id, input.version, input.order); return getDocument(me, id); });
+on("POST", "documents/:id/same", "REVIEWER", form({ version: z.int(), line: z.int().min(0).max(500), position: z.int().min(0).max(500).nullable() }), async ({ me, id, input }) => { await sameName(me, id, input.version, input.line, input.position); return getDocument(me, id); });
+
+const orderFilter = form({ q: z.string().trim().max(100).optional(), status: choice("OPEN", "CLOSED"), page: z.coerce.number().int().min(1).max(10_000).optional().catch(1) }), written = z.string().trim().max(20);
+on("GET", "orders", "VIEWER", none, ({ me, query }) => listOrders(me, orderFilter.parse(Object.fromEntries([...query].filter(([, value]) => value !== "")))));
+on("POST", "orders", "REVIEWER", form({ supplier: text(120), number: text(60), orderedOn: day, currency: z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/, "Three letters, such as EUR."), note: optional(300), lines: z.array(form({ description: z.string().trim().max(300), quantity: written, unitPrice: written, taxRate: written.nullish().transform((value) => value || null) })).min(1, "An order needs at least one line.").max(200, "At most 200 lines.") }), ({ me, input }) => { limit(`order:${me.workspaceId}`, 300, 3_600_000); return createOrder(me, input); });
+on("GET", "orders/:id", "VIEWER", none, ({ me, id }) => getOrder(me, id));
+on("PATCH", "orders/:id", "REVIEWER", form({ status: z.enum(["OPEN", "CLOSED"]) }), async ({ me, id, input }) => { await setOrder(me, id, input.status); return getOrder(me, id); });
+on("DELETE", "orders/:id", "REVIEWER", none, ({ me, id }) => removeOrder(me, id));
+on("POST", "orders/:id/receipts", "REVIEWER", form({ key: id, receivedOn: day, note: optional(300), lines: z.array(form({ position: z.int().min(0).max(500), quantity: written })).min(1, "What arrived?").max(200) }), async ({ me, id, input }) => { await receive(me, id, input); return getOrder(me, id); });
 
 on("GET", "suppliers", "VIEWER", none, ({ me, query }) => listSuppliers(me, query.get("q")?.slice(0, 100)));
 on("GET", "suppliers/:id", "VIEWER", none, ({ me, id }) => getSupplier(me, id));

@@ -2,10 +2,12 @@ import { createHash, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { extract } from "../engine/extract";
+import { addDays } from "../engine/dates";
 import { supplierKey } from "../engine/learn";
+import { orderKey } from "../engine/match";
 import { fieldNames, type Paper, type Reading } from "../engine/types";
 import { common, draw } from "../samples/make";
-import { categories, story, type Scene } from "../samples/story";
+import { categories, ordersOf, story, type Scene } from "../samples/story";
 import { startSession } from "./auth";
 import { json, sql } from "./db";
 import { columns, runChecks, type Row } from "./documents";
@@ -42,6 +44,12 @@ async function fill(): Promise<string> {
     await tx`insert into files ${tx([...new Map(list.map(({ hash, bytes }) => [hash, { hash, bytes }])).values()])} on conflict do nothing`;
     const known = common;
     const rows = await tx<{ id: string; key: string }[]>`insert into suppliers ${tx(known.map((one) => ({ workspace_id: id, name: one.name, key: supplierKey(one.name), address: `${one.street}, ${one.city}`, tax_id: one.taxId, currency: one.currency, iban: one.iban, iban_approved_by: helper.id, iban_approved_at: new Date(now - 92 * 86_400_000), category: categories[one.name]!, created_at: new Date(now - 92 * 86_400_000) })))} returning id, key`;
+    const ordered = ordersOf(today()).map((one) => ({ ...one, id: randomUUID(), receipts: one.receipts.map((receipt) => ({ ...receipt, id: randomUUID() })) })), ago = (days: number) => new Date(now - days * 86_400_000);
+    await tx`insert into orders ${tx(ordered.map((one) => ({ id: one.id, workspace_id: id, supplier_id: rows.find(({ key }) => key === supplierKey(one.supplier))!.id, number: one.number, key: orderKey(one.number), currency: "EUR", ordered_on: addDays(today(), -one.daysAgo), created_by: helper.id, created_at: ago(one.daysAgo) })))}`;
+    await tx`insert into order_lines ${tx(ordered.flatMap((one) => one.items.map((item, position) => ({ order_id: one.id, position, description: item.description, quantity: item.quantity, unit_price: item.unitPrice, tax_rate: item.taxRate }))))}`;
+    const receipts = ordered.flatMap((one) => one.receipts.map((receipt) => ({ ...receipt, order: one })));
+    await tx`insert into receipts ${tx(receipts.map((one) => ({ id: one.id, order_id: one.order.id, key: randomUUID(), received_on: addDays(today(), -one.daysAgo), note: one.note, user_id: helper.id, actor: helper.name, created_at: ago(one.daysAgo) })))}`;
+    await tx`insert into receipt_lines ${tx(receipts.flatMap((one) => one.quantities.map((quantity, position) => ({ receipt_id: one.id, order_id: one.order.id, position, quantity }))))}`;
     const documents = list.map((one, index) => {
       const { fields } = one.reading, key = fields.supplierName ? supplierKey(fields.supplierName.value) : null, at = new Date(now - one.daysAgo * 86_400_000 - (list.length - index) * 60_000), isDone = one.status !== "NEEDS_REVIEW";
       return { id: randomUUID(), workspace_id: id, file_hash: one.hash, name: one.file, kind: one.kind, size: one.bytes.length, status: one.status, origin: "SAMPLE", uploaded_by: helper.id, created_at: at, source: one.source, pages: one.paper.pages.length, language: one.reading.language, paper: json(one.paper), supplier_id: rows.find((row) => row.key === key)?.id ?? null, supplier_key: key,
@@ -51,7 +59,7 @@ async function fill(): Promise<string> {
     await tx`insert into documents ${tx(documents as never)}`;
     const lines = documents.flatMap((document, index) => list[index]!.reading.lines.map((line, position) => ({ document_id: document.id, position, description: line.description, quantity: line.quantity, unit_price: line.unitPrice, tax_rate: line.taxRate, amount: line.amount, box: line.box ? json(line.box) : null })));
     await tx`insert into lines ${tx(lines as never)}`;
-    const events = documents.flatMap((document, index) => [{ user_id: helper.id, actor: helper.name, kind: "UPLOAD", message: "uploaded the document", at: document.created_at }, { user_id: null, actor: "InvoiceFlow", kind: "READ", message: `read ${Object.keys(list[index]!.reading.fields).length} values and ${list[index]!.reading.lines.length} lines`, at: new Date(document.created_at.getTime() + 2_000) }, ...(document.decided_at ? [{ user_id: helper.id, actor: helper.name, kind: "DECIDE", message: document.status === "REJECTED" ? `rejected it: ${document.decision_reason}` : "approved it", at: document.decided_at }] : [])].map((event) => ({ ...event, workspace_id: id, document_id: document.id }))).sort((a, b) => a.at.getTime() - b.at.getTime());
+    const events = documents.flatMap((document, index) => [{ user_id: helper.id, actor: helper.name, kind: "UPLOAD", message: "uploaded the document", at: document.created_at }, { user_id: null, actor: "InvoiceFlow", kind: "READ", message: `read ${Object.keys(list[index]!.reading.fields).length} values and ${list[index]!.reading.lines.length} lines`, at: new Date(document.created_at.getTime() + 2_000) }, ...(document.decided_at ? [{ user_id: helper.id, actor: helper.name, kind: "DECIDE", message: document.status === "REJECTED" ? `rejected it: ${document.decision_reason}` : "approved it", at: document.decided_at }] : [])].map((event) => ({ ...event, workspace_id: id, document_id: document.id as string | null }))).concat(ordered.flatMap((one) => [{ message: `added order ${one.number} for ${one.supplier}`, at: ago(one.daysAgo) }, ...one.receipts.map(({ note, daysAgo }) => ({ message: `wrote down a delivery for order ${one.number}: ${note}`, at: ago(daysAgo) }))].map((event) => ({ ...event, user_id: helper.id, actor: helper.name, kind: "ORDER", workspace_id: id, document_id: null })))).sort((a, b) => a.at.getTime() - b.at.getTime());
     await tx`insert into events ${tx(events)}`;
     for (const row of await tx<Row[]>`select * from documents where workspace_id = ${id} and status = 'NEEDS_REVIEW' order by created_at`) await runChecks(tx, row);
     return id;

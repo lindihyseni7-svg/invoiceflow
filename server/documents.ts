@@ -1,12 +1,13 @@
 import { createHash } from "node:crypto";
-import { check, type Check, type Values } from "../engine/checks";
+import { check, inOrder, type Check, type Values } from "../engine/checks";
 import { learn, supplierKey, tidy, useLessons as withLessons, wordsIn } from "../engine/learn";
 import { textOf } from "../engine/layout";
 import { isMoney, isNumber } from "../engine/money";
 import { isDate } from "../engine/dates";
 import { fieldNames, type Box, type FieldName, type Fields, type Found, type Lesson, type Line, type Paper, type Reading } from "../engine/types";
 import type { Me } from "./auth";
-import { json, sql, type Tx } from "./db";
+import { orderChecks } from "./compare";
+import { alone, json, sql, type Tx } from "./db";
 import { notFound, Problem } from "./errors";
 import { log } from "./log";
 import { kindOf, open, understand, Unreadable, type Kind } from "./read";
@@ -16,7 +17,7 @@ export type Status = "UPLOADED" | "PROCESSING" | "NEEDS_REVIEW" | "VALIDATED" | 
 export type Row = {
   id: string; workspace_id: string; file_hash: string; name: string; kind: Kind; size: number; status: Status; origin: string; uploaded_by: string | null; created_at: Date; attempts: number; problem: string | null; read_ms: number | null; source: string | null; pages: number | null; language: string | null; paper: Paper | null; data: Reading | null;
   supplier_id: string | null; supplier_key: string | null; number: string | null; issued: string | null; due: string | null; currency: string | null; net: string | null; tax: string | null; gross: string | null; supplier_name: string | null; supplier_address: string | null; supplier_tax_id: string | null; iban: string | null; reference: string | null;
-  found: Partial<Record<FieldName, Omit<Found, "value">>>; category: string | null; note: string | null; decided_by: string | null; decided_at: Date | null; decision_reason: string | null; by_rule: boolean; paid_at: Date | null; version: number;
+  found: Partial<Record<FieldName, Omit<Found, "value">>>; category: string | null; note: string | null; decided_by: string | null; decided_at: Date | null; decision_reason: string | null; by_rule: boolean; paid_at: Date | null; version: number; order_id: string | null; order_by_person: boolean;
 };
 /** The name of every value in the database. */
 export const columns = { number: "number", issued: "issued", due: "due", currency: "currency", net: "net", tax: "tax", gross: "gross", supplierName: "supplier_name", supplierAddress: "supplier_address", supplierTaxId: "supplier_tax_id", iban: "iban", reference: "reference" } as const satisfies Record<FieldName, keyof Row>;
@@ -48,7 +49,7 @@ export async function upload(me: Pick<Me, "id" | "name" | "workspaceId" | "isDem
 
 type Supplier = { id: string; key: string; name: string; iban: string | null; tax_id: string | null; currency: string | null };
 /** The tax number says it best, then the name. */
-async function supplierOf(tx: Tx, workspaceId: string, taxId: string | null, key: string | null): Promise<Supplier | null> {
+export async function supplierOf(tx: Tx, workspaceId: string, taxId: string | null, key: string | null): Promise<Supplier | null> {
   const [row] = await tx<Supplier[]>`select id, key, name, iban, tax_id, currency from suppliers where workspace_id = ${workspaceId} and (tax_id = ${taxId} or key = ${key}) order by (tax_id is not distinct from ${taxId}) desc limit 1`;
   return row ?? null;
 }
@@ -69,15 +70,16 @@ export async function runChecks(tx: Tx, row: Row, today = new Date().toISOString
     supplier: supplier && { iban: supplier.iban, taxId: supplier.tax_id, currency: supplier.currency, grossAmounts: history.map(({ gross }) => gross) },
     others: others.map(({ same, ...other }) => ({ ...other, isSameFile: same })),
   });
+  checks.push(...await orderChecks(tx, row, supplier?.id ?? null)); inOrder(checks);
   await tx`delete from checks where document_id = ${row.id}`;
   if (checks.length > 0) await tx`insert into checks ${tx(checks.map((one, position) => ({ document_id: row.id, position, code: one.code, level: one.level, field: one.field, line: one.line, message: one.message, other_id: one.otherId ?? null })))}`;
   if ((supplier?.id ?? null) !== row.supplier_id) await tx`update documents set supplier_id = ${supplier?.id ?? null} where id = ${row.id}`;
   return checks;
 }
 /** Other invoices were compared with this one. When it changes, their answers can change too. */
-async function recheckOthers(tx: Tx, row: Row) {
+export async function recheckOthers(tx: Tx, row: Row) {
   const others = await tx<Row[]>`select d.* from documents d where d.workspace_id = ${row.workspace_id} and d.id <> ${row.id} and d.status = 'NEEDS_REVIEW'
-    and (d.id in (select document_id from checks where other_id = ${row.id}) or d.supplier_key = ${row.supplier_key} or d.supplier_id = ${row.supplier_id} or d.file_hash = ${row.file_hash}) order by d.id limit 100 for update of d`;
+    and (d.id in (select document_id from checks where other_id = ${row.id}) or d.supplier_key = ${row.supplier_key} or d.supplier_id = ${row.supplier_id} or d.file_hash = ${row.file_hash} or d.order_id = ${row.order_id}) order by d.id limit 100 for update of d`;
   for (const other of others) await runChecks(tx, other);
 }
 
@@ -106,6 +108,7 @@ export async function read(id: string) {
   }
   const { paper, data, source } = result;
   await sql.begin(async (tx) => {
+    await alone(tx, job.workspace_id);
     const [still] = await tx`select 1 from documents where id = ${id} and status = 'PROCESSING' for update`;
     if (!still) return;
     let reading = understand(paper, data, [], job.workspace);
@@ -130,13 +133,14 @@ export async function read(id: string) {
 }
 
 /** Takes the row for this change, and only when it is still the version that the person saw. */
-async function take(tx: Tx, me: Me, id: string, version?: number): Promise<Row> {
+export async function take(tx: Tx, me: Me, id: string, version?: number): Promise<Row> {
+  await alone(tx, me.workspaceId);
   const [row] = await tx<Row[]>`select * from documents where id = ${id} and workspace_id = ${me.workspaceId} for update`;
   if (!row) throw notFound();
   if (version !== undefined && row.version !== version) throw new Problem(409, "Somebody changed this invoice while you had it open. It was loaded again.");
   return row;
 }
-const mustBeOpen = (row: Row) => { if (row.status !== "NEEDS_REVIEW") throw new Problem(409, row.status === "VALIDATED" || row.status === "REJECTED" ? "This invoice is decided already. Open it again to change it." : "This invoice can’t be changed now."); };
+export const mustBeOpen = (row: Row) => { if (row.status !== "NEEDS_REVIEW") throw new Problem(409, row.status === "VALIDATED" || row.status === "REJECTED" ? "This invoice is decided already. Open it again to change it." : "This invoice can’t be changed now."); };
 
 const formOf: Partial<Record<FieldName, [(text: string) => boolean, string]>> = { issued: [isDate, "This is not a date."], due: [isDate, "This is not a date."], net: [isMoney, "This is not an amount."], tax: [isMoney, "This is not an amount."], gross: [isMoney, "This is not an amount."], currency: [(text) => /^[A-Z]{3}$/.test(text), "A currency has three letters, such as EUR."] };
 export type Change = { version: number; fields?: Partial<Record<FieldName, string | null>>; lines?: Omit<Line, "box">[]; category?: string | null; note?: string | null };
@@ -257,7 +261,7 @@ export async function readAgain(me: Me, id: string) {
 export async function remove(me: Me, id: string) {
   await sql.begin(async (tx) => {
     const row = await take(tx, me, id);
-    const others = (await tx<{ document_id: string }[]>`select document_id from checks where other_id = ${id}`).map(({ document_id }) => document_id);
+    const others = (await tx<{ document_id: string }[]>`select document_id from checks where other_id = ${id} union select id from documents where order_id = ${row.order_id} and id <> ${id}`).map(({ document_id }) => document_id);
     await tx`delete from documents where id = ${id}`;
     await log(tx, { workspaceId: me.workspaceId, userId: me.id, actor: me.name, kind: "DELETE", message: `deleted ${row.name}${row.number ? `, invoice ${row.number} of ${row.supplier_name}` : ""}` });
     for (const other of others.length > 0 ? await tx<Row[]>`select * from documents where id in ${tx(others)} and status = 'NEEDS_REVIEW' for update` : []) await runChecks(tx, other);

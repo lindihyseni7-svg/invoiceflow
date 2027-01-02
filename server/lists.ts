@@ -1,11 +1,12 @@
 import { fieldNames, type FieldName } from "../engine/types";
 import type { Me } from "./auth";
+import { compareWithOrder } from "./compare";
 import { sql } from "./db";
 import { columns, linesOf, valuesOf, type Row, type Status } from "./documents";
 import { notFound } from "./errors";
 
 export type Filter = { q?: string; status?: Status; supplier?: string; problem?: string; from?: string; to?: string; paid?: "yes" | "no"; sort?: "new" | "old" | "gross" | "due" | "supplier"; page?: number; size?: number };
-const wordsLike = (text: string) => `%${text.replace(/[\\%_]/g, "\\$&")}%`;
+export const wordsLike = (text: string) => `%${text.replace(/[\\%_]/g, "\\$&")}%`;
 export const where = (me: Me, filter: Filter) => sql`d.workspace_id = ${me.workspaceId}
   ${filter.status ? sql`and d.status = ${filter.status}` : sql``}
   ${filter.supplier ? sql`and d.supplier_id = ${filter.supplier}` : sql``}
@@ -28,13 +29,15 @@ export async function listDocuments(me: Me, filter: Filter) {
 export async function getDocument(me: Me, id: string) {
   const [row] = await sql<(Row & { uploader: string | null; decider: string | null; supplier_iban: string | null })[]>`select d.*, u.name as uploader, p.name as decider, s.iban as supplier_iban from documents d left join users u on u.id = d.uploaded_by left join users p on p.id = d.decided_by left join suppliers s on s.id = d.supplier_id where d.id = ${id} and d.workspace_id = ${me.workspaceId}`;
   if (!row) throw notFound();
-  const [lines, checks, events, next, lessons] = await Promise.all([
+  const [lines, checks, events, next, lessons, order, orders] = await Promise.all([
     linesOf(sql, id),
     sql<{ code: string; level: "ERROR" | "WARNING"; field: FieldName | null; line: number | null; message: string; otherId: string | null }[]>`select code, level, field, line, message, other_id as "otherId" from checks where document_id = ${id} order by position`,
     sql<{ id: string; actor: string; kind: string; message: string; detail: Record<string, { from: string | null; to: string | null }> | null; at: Date }[]>`select id::text, actor, kind, message, detail, at from events where document_id = ${id} order by events.id desc limit 60`,
     // After a decision the next open one comes, the oldest first.
     sql<{ id: string }[]>`select id from documents where workspace_id = ${me.workspaceId} and status = 'NEEDS_REVIEW' and id <> ${id} order by (created_at, id) > (${row.created_at}, ${id}) desc, created_at, id limit 1`,
     row.supplier_id ? sql<{ field: FieldName }[]>`select field from lessons where supplier_id = ${row.supplier_id}` : [],
+    compareWithOrder(sql, row, row.supplier_id),
+    row.supplier_id ? sql<{ id: string; number: string; orderedOn: string; isOpen: boolean }[]>`select id, number, ordered_on as "orderedOn", status = 'OPEN' as "isOpen" from orders where supplier_id = ${row.supplier_id} order by status desc, ordered_on desc, id limit 50` : [],
   ]);
   const values = valuesOf(row);
   return {
@@ -42,6 +45,8 @@ export async function getDocument(me: Me, id: string) {
     fields: Object.fromEntries(fieldNames.flatMap((name) => (values[name] ? [[name, { value: values[name], ...row.found[name] }]] : []))) as Partial<Record<FieldName, { value: string } & Row["found"][FieldName]>>,
     supplierId: row.supplier_id, supplierIban: row.supplier_iban, category: row.category, note: row.note, decider: row.decider, decidedAt: row.decided_at, reason: row.decision_reason, byRule: row.by_rule, paidAt: row.paid_at,
     lines, checks: [...checks], events: [...events], nextId: next[0]?.id ?? null, taught: lessons.map(({ field }) => field),
+    /** The order, line by line beside this invoice, and the others that could be meant. */
+    order: order && { ...order, checks: undefined }, orderByPerson: row.order_by_person, orders: [...orders],
   };
 }
 

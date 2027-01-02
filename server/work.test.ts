@@ -159,7 +159,7 @@ test("the demo has something of everything", async () => {
   const clean = waiting.rows.filter(({ errors, warnings }) => errors + warnings === 0).length; expect(clean).toBeGreaterThan(2);
   const history = await lists.listDocuments(demo, { status: "VALIDATED" }); expect(history.count).toBe(41);
   const wrong = (await sql<{ name: string; message: string }[]>`select d.name, c.message from checks c join documents d on d.id = c.document_id where d.workspace_id = ${demo.workspaceId} order by d.created_at`).map(({ name, message }) => `${name}: ${message}`);
-  expect(wrong.length, wrong.join("\n")).toBeLessThan(11);
+  expect(wrong.length, wrong.join("\n")).toBeLessThan(14);
   const stats = await lists.overview(demo); expect(stats.days.length).toBe(30); expect(stats.duplicates).toBeGreaterThan(0);
   expect((await lists.quality(demo)).all.documents).toBe(41);
   await sql`update workspaces set expires_at = now() - interval '1 minute' where id = ${demo.workspaceId}`; await sweep(); expect(await auth.whoIs()).toBeNull();

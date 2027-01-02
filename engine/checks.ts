@@ -6,6 +6,7 @@ import type { FieldName, Line } from "./types";
 export type Level = "ERROR" | "WARNING";
 export const codes = {
   MISSING: "Missing value", LINE: "Line amount", LINES: "Sum of the lines", TOTAL: "Total", TAX: "Tax amount", DATE: "Date", CURRENCY: "Currency", IBAN: "Bank account", IBAN_CHANGED: "Changed bank account", TAX_ID: "Tax number", DUPLICATE: "Duplicate", UNUSUAL: "Unusual amount", UNSURE: "Unsure reading",
+  ORDER: "Purchase order", ORDER_LINE: "Not on the order", ORDER_QUANTITY: "More than ordered", ORDER_RECEIVED: "Not delivered", ORDER_PRICE: "Price of the order", ORDER_TAX: "Tax of the order", ORDER_TOTAL: "Total of the order",
 } as const;
 export type Code = keyof typeof codes;
 export type Check = { code: Code; level: Level; field: FieldName | null; /** The line it is about, from 0. */ line: number | null; message: string; /** The other invoice, when there is one. */ otherId?: string };
@@ -19,6 +20,9 @@ export type Known = {
   others: { id: string; name: string; number: string | null; issued: string | null; gross: string | null; isSameFile: boolean }[];
 };
 const plainNumber = (text: string) => text.replace(/[^a-z0-9]/gi, "").toLowerCase();
+
+/** What stops an invoice comes first. */
+export const inOrder = (checks: Check[]) => checks.sort((a, b) => (a.level === b.level ? 0 : a.level === "ERROR" ? -1 : 1));
 
 /** Only rules and arithmetic. The same invoice always gives the same answer, and every answer says which numbers it compared. */
 export function check(values: Values, lines: Line[], known: Known): Check[] {
@@ -71,5 +75,5 @@ export function check(values: Values, lines: Line[], known: Known): Check[] {
     else if (gross && issued && other.gross === gross && other.issued === issued) add("DUPLICATE", "WARNING", "number", `“${other.name}” has the same supplier, date and total, but another number.`, { otherId: other.id });
   }
   for (const [field, sure] of Object.entries(known.sure) as [FieldName, number][]) if (values[field] && sure < 0.6 && !checks.some((one) => one.field === field)) add("UNSURE", "WARNING", field, `This was read with only ${Math.round(sure * 100)}% certainty. Please compare it.`);
-  return checks.sort((a, b) => (a.level === b.level ? 0 : a.level === "ERROR" ? -1 : 1));
+  return inOrder(checks);
 }
