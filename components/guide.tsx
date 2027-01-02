@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { Button, cx } from "./ui";
 
 const stops = [
-  ["/app", "What is waiting", "Invoices that need a look, what is due soon, and what was stopped. A click opens the list."],
+  ["/app", "Start here", "Drop invoices at the top. Below is what waits for you, what is due soon, and what was stopped."],
   ["/app/documents", "Drop a file, and it is read", "PDF, photo, scan, Excel or e-invoice. Open one, and point at a value: you see where it stands on the paper."],
   ["/app/documents", "Correct it once", "When a value is wrong, mark the right place on the paper. The next invoice of this supplier is read from there."],
   ["/app/orders", "Ordered, arrived, billed", "Write down what you ordered and what came. Every invoice is compared with both, line by line."],

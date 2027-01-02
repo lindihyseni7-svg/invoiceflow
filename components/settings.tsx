@@ -71,5 +71,5 @@ function Profile() {
 
 export function Settings() {
   const me = useMe();
-  return <div className="wrap pb-12"><Head title="Settings" /><div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-2"><div className="grid gap-4"><Company key={`${me.workspace}${me.autoApprove}`} /><Profile key={me.name} /></div><div className="grid gap-4"><PeoplePanel />{me.role === "ADMIN" && <Keys />}</div></div></div>;
+  return <div className="wrap pb-12"><Head title="Settings" text="Your company, the people in it, and keys for other programs." /><div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-2"><div className="grid gap-4"><Company key={`${me.workspace}${me.autoApprove}`} /><Profile key={me.name} /></div><div className="grid gap-4"><PeoplePanel />{me.role === "ADMIN" && <Keys />}</div></div></div>;
 }
