@@ -15,7 +15,7 @@ const sound = async (page: Page, name: string) => {
 };
 
 test("the invoice on the start page is read again with every change", async ({ page }) => {
-  await page.goto("/"); const say = page.getByRole("status");
+  await page.goto("/"); const say = page.getByRole("status").first();
   await expect(say).toContainText("Everything adds up");
   await page.getByLabel("Total due").fill("700.00"); await expect(say).toContainText("566.00 + 101.88 is 667.88, but the total is 700.00.");
   await page.getByRole("button", { name: "Put it right" }).click(); await page.getByRole("button", { name: "Swap the bank account" }).click(); await expect(say).toContainText("common fraud");
@@ -54,6 +54,34 @@ test("a changed account has to be confirmed", async ({ page }) => {
   await dialog.getByLabel("Why is it right anyway?").fill("Called them"); await dialog.getByRole("button", { name: "Approve anyway" }).click(); await expect(page.getByText(/^Approved\./)).toBeVisible();
 });
 
+test("an invoice is compared with its order, and goods that arrive change the answer", async ({ page }) => {
+  await demo(page); await open(page, ({ supplier }) => supplier!.startsWith("Muster"));
+  await expect(page.getByText("2 problems", { exact: true })).toBeVisible(); await page.getByRole("button", { name: "Show it" }).first().click();
+  await expect(page.getByRole("article", { name: "Akkuschrauber 18 V" })).toContainText("7.50 more each, 22.50 more for 3"); await expect(page.getByRole("article", { name: "Schrauben M6, verzinkt" })).toContainText("as ordered");
+  const invoice = page.url(); await page.getByRole("link", { name: "Open the order" }).click(); await page.getByRole("button", { name: "Goods arrived" }).click();
+  const dialog = page.getByRole("dialog"); await expect(dialog.getByLabel(/Bohrer-Set/)).toHaveValue("2"); await dialog.getByLabel(/Bohrer-Set/).fill("x"); await dialog.getByRole("button", { name: "Write it down" }).click(); await expect(dialog.getByText("This is not a quantity.")).toBeVisible();
+  await dialog.getByLabel(/Bohrer-Set/).fill("2"); await dialog.getByRole("button", { name: "Write it down" }).click(); await expect(page.getByText("6 of 6")).toBeVisible(); await page.goto(invoice); await expect(page.getByText("1 problem", { exact: true })).toBeVisible();
+  // Nothing goes through without a word: the approval asks why.
+  await page.getByRole("button", { name: /^Approve/ }).click(); await expect(page.getByRole("dialog")).toContainText("was ordered for 149.00, but 156.50 is billed"); await page.getByRole("dialog").getByRole("button", { name: "Approve anyway" }).click(); await expect(page.getByText("The others want to know why.")).toBeVisible();
+});
+
+test("a new order finds its invoice, and another name is learned", async ({ page }) => {
+  await demo(page); const row = (await waiting(page)).findLast(({ supplier }) => supplier!.startsWith("Transporti"))!, document = (await (await page.request.get(`/api/documents/${row.id}`)).json()) as { lines: { description: string; quantity: string; unitPrice: string; taxRate: string }[] };
+  await page.goto("/app/orders"); await page.getByRole("button", { name: "New order" }).click(); const dialog = page.getByRole("dialog"); await dialog.getByRole("button", { name: "Save order" }).click(); await expect(dialog.getByText("Please fill this in.").first()).toBeVisible();
+  await dialog.getByLabel("Supplier").fill("Transporti Lepenci Sh.p.k."); await dialog.getByLabel("Order number").fill("T-900"); await dialog.getByRole("button", { name: "Save order" }).click(); await expect(dialog.getByRole("alert")).toContainText("Line 1: What was ordered?");
+  for (const [index, line] of document.lines.entries()) { if (index > 0) await dialog.getByRole("button", { name: "Line", exact: true }).click(); await dialog.getByLabel(`What is ordered on line ${index + 1}`).fill(index === 0 ? "Our own name" : line.description); await dialog.getByLabel(`Quantity of line ${index + 1}`).fill(line.quantity.replace(".", ",")); await dialog.getByLabel(`Price each of line ${index + 1}`).fill(line.unitPrice); await dialog.getByLabel(`Tax % of line ${index + 1}`).fill(line.taxRate); }
+  await dialog.getByRole("button", { name: "Save order" }).click(); await expect(page.getByRole("heading", { name: "Order T-900" })).toBeVisible(); await page.getByRole("button", { name: "Goods arrived" }).click(); await dialog.getByRole("button", { name: "Write it down" }).click(); await expect(page.getByText("Written down.")).toBeVisible();
+  await page.goto(`/app/documents/${row.id}`); await expect(page.getByText(/names no order|is not the number of an order/).first()).toBeVisible(); await page.getByRole("tab", { name: /^Order/ }).click(); await page.getByLabel("Compare with").selectOption({ label: (await page.getByLabel("Compare with").locator("option", { hasText: "T-900" }).textContent())! });
+  await expect(page.getByText("This is not on the order.").first()).toBeVisible(); await page.getByLabel(/Only another name/).first().selectOption("0"); await expect(page.getByText("Everything adds up")).toBeVisible(); await expect(page.getByText("On the invoice it is called").first()).toBeVisible();
+});
+
+test("the three papers on the start page", async ({ page }) => {
+  await page.goto("/"); const say = page.getByRole("status").nth(1); await expect(say).toContainText("All three say the same");
+  await page.getByRole("button", { name: "Two never came" }).click(); await expect(say).toContainText("2 did not come yet"); await page.getByRole("button", { name: "Lamps that arrived: one more" }).click(); await expect(say).toContainText("1 did not come yet");
+  await page.getByRole("button", { name: "Add a line" }).click(); await expect(say).toContainText("“Express fee” is billed with 35.00, but it is not on order PO-77.");
+  const video = page.locator("video"); await video.scrollIntoViewIfNeeded(); await expect.poll(() => video.evaluate((one: HTMLVideoElement) => !one.paused && one.currentTime > 0), { timeout: 15_000 }).toBe(true); await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" })); await expect.poll(() => video.evaluate((one: HTMLVideoElement) => one.paused)).toBe(true);
+});
+
 test("upload, search, export and pay", async ({ page }) => {
   await demo(page); await page.goto("/app/documents");
   await page.getByLabel("Choose invoices").setInputFiles([{ name: "bad.pdf", mimeType: "application/pdf", buffer: Buffer.from("hello") }, { name: "photo-new.jpg", mimeType: "image/jpeg", buffer: readFileSync(join(import.meta.dirname, "../samples/photo.jpg")) }]);
@@ -82,8 +110,10 @@ for (const [name, size] of [["computer", { width: 1360, height: 860 }], ["phone"
   test.setTimeout(90_000); await page.setViewportSize(size); await page.emulateMedia({ reducedMotion: "reduce" });
   for (const path of ["/", "/login", "/register", "/forgot"]) { await page.goto(path); await sound(page, path); }
   await demo(page); await sound(page, "overview");
-  for (const path of ["documents", "suppliers", "reports", "activity", "settings"]) { await page.goto(`/app/${path}`); await expect(page.getByRole("status", { name: "Loading" })).toHaveCount(0); await sound(page, path); }
+  for (const path of ["documents", "orders", "suppliers", "reports", "activity", "settings"]) { await page.goto(`/app/${path}`); await expect(page.getByRole("status", { name: "Loading" })).toHaveCount(0); await sound(page, path); }
   await page.goto("/app/suppliers"); await page.getByRole("link", { name: "Beispiel Papier GmbH" }).click(); await expect(page.getByRole("heading", { name: "Prices" })).toBeVisible(); await sound(page, "supplier");
+  await page.goto("/app/orders"); await page.getByRole("button", { name: "New order" }).click(); await sound(page, "new order"); await page.keyboard.press("Escape"); await page.getByRole("link", { name: /-029$/ }).click(); await expect(page.getByText("What was ordered")).toBeVisible(); await sound(page, "order"); await page.getByRole("button", { name: "Goods arrived" }).click(); await sound(page, "delivery");
+  await open(page, ({ supplier }) => supplier!.startsWith("Muster")); await page.getByRole("tab", { name: /^Order/ }).click(); await expect(page.getByText("With the prices of the order")).toBeVisible(); await sound(page, "match");
   await open(page, ({ errors }) => errors > 0); await sound(page, "review");
   if (name === "phone") { await page.getByRole("button", { name: "Paper", exact: true }).click(); await sound(page, "paper"); }
   else for (const tab of ["Lines", "History"]) { await page.getByRole("tab", { name: tab }).click(); await sound(page, tab); }
@@ -92,5 +122,5 @@ for (const [name, size] of [["computer", { width: 1360, height: 860 }], ["phone"
 test("search with the keyboard, and the guide", async ({ page }) => {
   await demo(page); const [first] = (await waiting(page)).filter(({ supplier }) => supplier); await page.keyboard.press("Control+k"); const search = page.getByRole("combobox", { name: "Search everything" }); await search.fill(first!.supplier!);
   await expect(page.getByRole("option", { name: first!.supplier! }).first()).toBeVisible(); const { violations } = await new AxeBuilder({ page }).analyze(); expect(violations.map(({ id, nodes }) => `${id} ${nodes[0]?.html}`)).toEqual([]); await page.keyboard.press("Enter"); await expect(page).toHaveURL(/documents\/[0-9a-f-]{36}/);
-  await page.keyboard.press("Control+k"); await search.fill("show me"); await page.keyboard.press("Enter"); const guide = page.getByRole("complementary", { name: "Guide" }); for (let step = 0; step < 4; step++) await guide.getByRole("button", { name: "Next" }).click(); await guide.getByRole("button", { name: "Done" }).click(); await expect(guide).toBeHidden();
+  await page.keyboard.press("Control+k"); await search.fill("show me"); await page.keyboard.press("Enter"); const guide = page.getByRole("complementary", { name: "Guide" }); for (let step = 0; step < 5; step++) await guide.getByRole("button", { name: "Next" }).click(); await guide.getByRole("button", { name: "Done" }).click(); await expect(guide).toBeHidden();
 });
