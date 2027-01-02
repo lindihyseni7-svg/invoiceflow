@@ -82,6 +82,20 @@ test("the three papers on the start page", async ({ page }) => {
   const video = page.locator("video"); await video.scrollIntoViewIfNeeded(); await expect.poll(() => video.evaluate((one: HTMLVideoElement) => !one.paused && one.currentTime > 0), { timeout: 15_000 }).toBe(true); await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" })); await expect.poll(() => video.evaluate((one: HTMLVideoElement) => one.paused)).toBe(true);
 });
 
+test("find the way on the start page, and back to it", async ({ browser }) => {
+  const page = await browser.newPage({ viewport: { width: 375, height: 780 } }); await page.goto("/"); await expect(page.getByRole("link", { name: "Back to the top" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Open the menu" }).click(); await page.keyboard.press("Escape"); await expect(page.getByRole("button", { name: "Open the menu" })).toBeFocused();
+  await page.getByRole("button", { name: "Open the menu" }).click(); await page.getByRole("navigation", { name: "Sections" }).getByRole("link", { name: "Questions" }).click(); await expect(page.getByRole("heading", { name: "Questions" })).toBeInViewport(); await expect(page.locator("#menu")).toBeHidden();
+  await page.getByRole("link", { name: "Back to the top" }).click(); await expect(page.getByRole("heading", { level: 1 })).toBeInViewport();
+  await page.getByRole("link", { name: "Log in" }).first().click(); await page.getByRole("link", { name: /^Back ?to the website/ }).click(); await expect(page.getByRole("heading", { level: 1 })).toContainText("Check the invoice");
+  await demo(page); await page.getByRole("link", { name: "Back to the website" }).click(); await page.getByRole("link", { name: "Open InvoiceFlow" }).first().click(); await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible(); await page.close();
+});
+
+test("upload on the first page", async ({ page }) => {
+  await demo(page); const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.getByRole("button", { name: "Choose files" }).click()]); await chooser.setFiles(join(import.meta.dirname, "../samples/photo.jpg"));
+  await expect(page.getByText("1 invoice was uploaded")).toBeVisible(); await page.getByRole("link", { name: "See them" }).click(); await expect(page.getByRole("heading", { name: "Documents" })).toBeVisible(); await expect(page.getByText(/^photo\.jpg/).first()).toBeVisible();
+});
+
 test("upload, search, export and pay", async ({ page }) => {
   await demo(page); await page.goto("/app/documents");
   await page.getByLabel("Choose invoices").setInputFiles([{ name: "bad.pdf", mimeType: "application/pdf", buffer: Buffer.from("hello") }, { name: "photo-new.jpg", mimeType: "image/jpeg", buffer: readFileSync(join(import.meta.dirname, "../samples/photo.jpg")) }]);
@@ -101,7 +115,7 @@ test("a new workspace, and somebody who may only look", async ({ page, browser }
   await page.goto("/app/settings"); await page.getByRole("button", { name: "Invite" }).click(); const dialog = page.getByRole("dialog"); await dialog.getByLabel("E-mail").fill(`ben${mark}@example.com`); await dialog.getByLabel("Role").selectOption("VIEWER"); await dialog.getByRole("button", { name: "Invite" }).click();
   const link = await page.getByRole("dialog", { name: "Invitation" }).getByText(/\/join\?token=/).innerText(), other = await (await browser.newContext()).newPage();
   await other.goto(new URL(link).pathname + new URL(link).search); await other.getByLabel("Your name").fill("Ben"); await other.getByLabel("Password").fill("another password"); await other.getByRole("button", { name: "Join" }).click(); await expect(other.getByText("Welcome, Ben")).toBeVisible();
-  await other.goto("/app/documents"); await expect(other.getByRole("button", { name: "Upload invoices" })).toHaveCount(0); expect((await other.request.post("/api/people", { data: { email: "x@example.com", role: "ADMIN" } })).status()).toBe(403);
+  await other.goto("/app/documents"); await expect(other.getByText("Every invoice that came in.")).toBeVisible(); await expect(other.getByRole("button", { name: "Choose files" })).toHaveCount(0); expect((await other.request.post("/api/people", { data: { email: "x@example.com", role: "ADMIN" } })).status()).toBe(403);
   await page.goto("/app"); await page.getByRole("button", { name: "Log out" }).click(); await expect(page).toHaveURL("/"); await page.goto("/app"); await expect(page).toHaveURL("/login");
   await page.getByLabel("E-mail").fill(`ana${mark}@example.com`); await page.getByLabel("Password").fill("wrong"); await page.getByRole("button", { name: "Log in" }).click(); await expect(page.getByText("The address or the password is wrong.")).toBeVisible();
 });

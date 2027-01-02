@@ -1,16 +1,19 @@
 "use client";
 
 import { useQuery, QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { ArrowLeft } from "lucide-react";
+import Image from "next/image";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { call, get, Refused } from "./api";
-import { Button, Field, Logo } from "./ui";
+import desk from "@/public/photos/desk.webp";
+import { Button, ButtonLink, Field, Logo } from "./ui";
 
 function Frame({ title, children, foot }: { title: string; children: ReactNode; foot?: ReactNode }) {
   return <main className="grid min-h-dvh grid-rows-[auto_1fr] md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] md:grid-rows-1">
-    <div aria-hidden className="relative hidden overflow-hidden bg-ink md:block"><div className="absolute top-1/2 left-1/2 w-[420px] -translate-x-1/2 -translate-y-1/2 -rotate-3 bg-white p-9 text-[15px] shadow-sheet"><div className="mb-9 flex justify-between"><span className="grid gap-1.5"><i className="block h-3 w-32 bg-ink" /><i className="block h-2 w-24 bg-line" /><i className="block h-2 w-20 bg-line" /></span><b className="text-xl">INVOICE</b></div>{[["Subtotal", "1,240.00"], ["VAT 18%", "223.20"]].map(([name, value]) => <p key={name} className="num flex justify-between border-t border-line py-2.5"><span>{name}</span><span>{value}</span></p>)}<p className="num flex justify-between border-t-2 border-ink py-3 text-xl font-bold"><span>Total</span><span className="marker px-1">1,463.20</span></p></div></div>
-    <div className="flex flex-col px-6 py-6"><Link href="/" aria-label="InvoiceFlow, start"><Logo /></Link><div className="m-auto w-full max-w-sm py-10"><h1 className="mb-6 text-3xl font-bold">{title}</h1>{children}{foot && <div className="mt-7 text-soft">{foot}</div>}</div></div>
+    <div aria-hidden className="relative hidden overflow-hidden md:block"><Image src={desk} alt="" fill unoptimized placeholder="empty" className="object-cover" /></div>
+    <div className="flex flex-col px-6 py-6"><div className="flex items-center justify-between gap-4"><Link href="/" aria-label="InvoiceFlow, start"><Logo /></Link><ButtonLink look="quiet" small href="/"><ArrowLeft size={17} aria-hidden />Back<span className="-ml-1 max-sm:sr-only">to the website</span></ButtonLink></div><div className="m-auto w-full max-w-sm py-10"><h1 className="mb-6 text-3xl font-bold">{title}</h1>{children}{foot && <div className="mt-7 text-soft">{foot}</div>}</div></div>
   </main>;
 }
 type Item = { name: string; label: string; type?: string; complete: string; hint?: string };

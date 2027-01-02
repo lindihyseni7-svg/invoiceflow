@@ -190,6 +190,6 @@ All routes stand in one table in [`server/api.ts`](server/api.ts), each with the
 
 ## Photos
 
-Both are from Flickr under [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/), cropped and with less color: [Acid Free Boxes](https://www.flickr.com/photos/pixelm/6878166836) by iamdanw and [The old filing cabinets](https://www.flickr.com/photos/mcfarlandmo/3275420128) by mcfarlandmo. The video is a recording of the demo.
+All are from Flickr under [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/), cropped, and some with a little less color: [Acid Free Boxes](https://www.flickr.com/photos/pixelm/6878166836) by iamdanw, [Moleskine a quadretti e grafite](https://www.flickr.com/photos/hummyhummy/2659815920) by Gilberto Taccari, [Botany Greenland Bakery & Cafe](https://www.flickr.com/photos/itravelnz/7666840470) by itravelNZ, [SC5832 boxes of parts](https://www.flickr.com/photos/vax-o-matic/2545654709) by Patrick Finnegan, [The old filing cabinets](https://www.flickr.com/photos/mcfarlandmo/3275420128) by mcfarlandmo, [my new desk at night](https://www.flickr.com/photos/burgermac/2887437661) by Burgermac, [Art deco desk](https://www.flickr.com/photos/lovemaegan/4315298222) by Maegan Tintari. The video is a recording of the demo.
 
 MIT License, without the photos. A portfolio project by [Arlind Hyseni](https://arlindhyseni.online), computer science student in Prishtina.
