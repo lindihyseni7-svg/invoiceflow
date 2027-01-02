@@ -10,7 +10,7 @@ import { date } from "./format";
 import { Head } from "./shell";
 import { Bones, Button, Empty, Panel, Trouble } from "./ui";
 
-const kinds = { UPLOAD: "Uploads", READ: "Reading", EDIT: "Changes", TEACH: "Teaching", DECIDE: "Decisions", SUPPLIER: "Suppliers", PAY: "Payments", EXPORT: "Exports", SETTINGS: "Settings", PEOPLE: "People", DELETE: "Deleted", ACCOUNT: "Account" };
+const kinds = { UPLOAD: "Uploads", READ: "Reading", EDIT: "Changes", TEACH: "Teaching", DECIDE: "Decisions", SUPPLIER: "Suppliers", ORDER: "Orders", PAY: "Payments", EXPORT: "Exports", SETTINGS: "Settings", PEOPLE: "People", DELETE: "Deleted", ACCOUNT: "Account" };
 type Data = Awaited<ReturnType<typeof activity>>;
 export function Activity() {
   const [kind, setKind] = useState(""), [text, setText] = useState(""), q = useDeferredValue(text);

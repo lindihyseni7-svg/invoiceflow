@@ -9,6 +9,7 @@ const stops = [
   ["/app", "What is waiting", "Invoices that need a look, what is due soon, and what was stopped. A click opens the list."],
   ["/app/documents", "Drop a file, and it is read", "PDF, photo, scan, Excel or e-invoice. Open one, and point at a value: you see where it stands on the paper."],
   ["/app/documents", "Correct it once", "When a value is wrong, mark the right place on the paper. The next invoice of this supplier is read from there."],
+  ["/app/orders", "Ordered, arrived, billed", "Write down what you ordered and what came. Every invoice is compared with both, line by line."],
   ["/app/suppliers", "A new bank account is stopped", "Each supplier has an approved IBAN. When an invoice names another one, somebody has to say yes first."],
   ["/app", "Find everything with Ctrl K", "An invoice number, a supplier or a page: write two letters. On a phone it is the magnifying glass at the top."],
 ] as const, key = "invoiceflow-guide";
